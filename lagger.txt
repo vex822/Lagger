@@ -1,0 +1,426 @@
+--// PRIME LAGER 
+--// discord.gg/ajvnFpadM
+
+--// SERVICES
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local CoreGui = game:GetService("CoreGui")
+local HttpService = game:GetService("HttpService")
+local ContentProvider = game:GetService("ContentProvider")
+
+local player = Players.LocalPlayer
+local ConfigFile = "PrimeLaggerConfig.json"
+
+-- Preload logo
+local LOGO_ID = "rbxassetid://84970757197853"
+task.spawn(function() pcall(function() ContentProvider:PreloadAsync({LOGO_ID}) end) end)
+local keybind = Enum.KeyCode.V
+local laggerActive = false
+local lagThread = nil
+
+-- Detect if touchscreen is enabled
+local isTouchEnabled = UserInputService.TouchEnabled
+local waitTime = isTouchEnabled and 5.8 or 0.25
+
+-- UI Configuration (Black & White Theme)
+local UI_CONFIG = {
+    MainColor    = Color3.fromRGB(5, 5, 5),
+    StrokeColor  = Color3.fromRGB(200, 200, 200),
+    TextColor    = Color3.fromRGB(240, 240, 240),
+    SubTextColor = Color3.fromRGB(130, 130, 130),
+    AccentColor  = Color3.fromRGB(180, 180, 180),
+    ToggleOn     = Color3.fromRGB(220, 220, 220),
+    ToggleOff    = Color3.fromRGB(35, 35, 35),
+    Font         = Enum.Font.GothamBold,
+    CornerRadius = UDim.new(0, 10)
+}
+
+-- Save configuration
+local function SaveConfig()
+    local data = { Keybind = keybind.Name }
+    pcall(function()
+        writefile(ConfigFile, HttpService:JSONEncode(data))
+    end)
+end
+
+-- Load configuration
+local function LoadConfig()
+    local fileExists = pcall(function()
+        return isfile(ConfigFile)
+    end)
+    if fileExists and isfile(ConfigFile) then
+        local success, fileData = pcall(function()
+            return readfile(ConfigFile)
+        end)
+        if success and fileData and fileData ~= "" then
+            local decodedSuccess, data = pcall(function()
+                return HttpService:JSONDecode(fileData)
+            end)
+            if decodedSuccess and data and data.Keybind then
+                keybind = Enum.KeyCode[data.Keybind] or Enum.KeyCode.V
+            end
+        end
+    end
+end
+
+LoadConfig()
+
+--// LAG ENGINE
+local function bomb(amt)
+    local main, spam = {}, {{}}
+    local z = spam[1]
+    for i = 1, amt do
+        local t = {}
+        table.insert(z, t)
+        z = t
+    end
+    local max = math.min(499999 / (amt + 2), 1500)
+    for i = 1, max do
+        table.insert(main, spam)
+    end
+    pcall(function()
+        game:GetService("RobloxReplicatedStorage").SetPlayerBlockList:FireServer(main)
+    end)
+end
+
+-- UI Elements (declared early for toggle function)
+local statusLabel, switchBall, keybindButton, footer
+
+-- Toggle lag mode
+local function toggleLagger()
+    laggerActive = not laggerActive
+
+    statusLabel.Text = laggerActive and "STATUS: ACTIVE" or "STATUS: INACTIVE"
+    statusLabel.TextColor3 = laggerActive and UI_CONFIG.ToggleOn or UI_CONFIG.SubTextColor
+
+    TweenService:Create(switchBall, TweenInfo.new(0.2), {
+        Position = laggerActive
+            and UDim2.new(1, -16, 0.5, -8)
+            or  UDim2.new(0,   2, 0.5, -8),
+        BackgroundColor3 = laggerActive and UI_CONFIG.ToggleOn or UI_CONFIG.ToggleOff
+    }):Play()
+
+    if laggerActive then
+        lagThread = task.spawn(function()
+            while laggerActive do
+                pcall(function()
+                    game:GetService("NetworkClient"):SetOutgoingKBPSLimit(math.huge)
+                end)
+                bomb(270)
+                task.wait(waitTime)
+            end
+        end)
+    elseif lagThread then
+        task.cancel(lagThread)
+        lagThread = nil
+    end
+end
+
+--// UI CONSTRUCTION
+if CoreGui:FindFirstChild("PrimeLagger_UI") then
+    CoreGui.PradaLagger_UI:Destroy()
+end
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "PrimeLagger_UI"
+screenGui.Parent = CoreGui
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainFrame"
+mainFrame.BackgroundColor3 = UI_CONFIG.MainColor
+mainFrame.BorderSizePixel = 0
+mainFrame.Size = UDim2.new(0, 280, 0, 200)
+mainFrame.Position = UDim2.new(0.5, -140, 0.5, -100)
+mainFrame.Parent = screenGui
+
+local mainCorner = Instance.new("UICorner")
+mainCorner.CornerRadius = UI_CONFIG.CornerRadius
+mainCorner.Parent = mainFrame
+
+-- Fay-style rotating white/grey glow stroke
+local outerStroke = Instance.new("UIStroke")
+outerStroke.Color = Color3.fromRGB(0, 0, 0)
+outerStroke.Thickness = 2
+outerStroke.Transparency = 0
+outerStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+outerStroke.Parent = mainFrame
+
+local glowStroke = Instance.new("UIStroke")
+glowStroke.Color = Color3.fromRGB(200, 200, 200)
+glowStroke.Thickness = 1.5
+glowStroke.Transparency = 0.35
+glowStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+glowStroke.ZIndex = 2
+glowStroke.Parent = mainFrame
+
+local glowGrad = Instance.new("UIGradient")
+glowGrad.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0,   Color3.fromRGB(255, 255, 255)),
+    ColorSequenceKeypoint.new(0.4, Color3.fromRGB(160, 160, 160)),
+    ColorSequenceKeypoint.new(0.6, Color3.fromRGB(160, 160, 160)),
+    ColorSequenceKeypoint.new(1,   Color3.fromRGB(255, 255, 255)),
+})
+glowGrad.Transparency = NumberSequence.new({
+    NumberSequenceKeypoint.new(0,   1),
+    NumberSequenceKeypoint.new(0.4, 0),
+    NumberSequenceKeypoint.new(0.6, 0),
+    NumberSequenceKeypoint.new(1,   1),
+})
+glowGrad.Rotation = 0
+glowGrad.Parent = glowStroke
+
+local pulseInfo = TweenInfo.new(1.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
+local pulseTween = TweenService:Create(glowStroke, pulseInfo, { Thickness = 2.3, Transparency = 0.08 })
+pulseTween:Play()
+
+game:GetService("RunService").Heartbeat:Connect(function(dt)
+    glowGrad.Rotation = (glowGrad.Rotation + 140 * dt) % 360
+end)
+
+-- Logo
+local logo = Instance.new("ImageLabel")
+logo.Name = "Logo"
+logo.BackgroundTransparency = 1
+logo.Position = UDim2.new(0, 10, 0, 8)
+logo.Size = UDim2.new(0, 45, 0, 45)
+logo.Image = LOGO_ID
+logo.ImageTransparency = 0
+logo.ScaleType = Enum.ScaleType.Fit
+logo.Parent = mainFrame
+
+-- Header
+local header = Instance.new("Frame")
+header.Name = "Header"
+header.BackgroundTransparency = 1
+header.Size = UDim2.new(1, 0, 0, 60)
+header.Parent = mainFrame
+
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Name = "Title"
+titleLabel.BackgroundTransparency = 1
+titleLabel.Position = UDim2.new(0, 65, 0, 8)
+titleLabel.Size = UDim2.new(0, 160, 0, 25)
+titleLabel.Font = Enum.Font.GothamBlack
+titleLabel.Text = "PRIME LAGGER V1"
+titleLabel.TextColor3 = UI_CONFIG.TextColor
+titleLabel.TextSize = 14
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.Parent = header
+
+local subTitle = Instance.new("TextLabel")
+subTitle.Name = "SubTitle"
+subTitle.BackgroundTransparency = 1
+subTitle.Position = UDim2.new(0, 65, 0, 30)
+subTitle.Size = UDim2.new(0, 160, 0, 15)
+subTitle.Font = Enum.Font.Gotham
+subTitle.Text = "discord.gg/ajvnFpadM"
+subTitle.TextColor3 = UI_CONFIG.SubTextColor
+subTitle.TextSize = 9
+subTitle.TextXAlignment = Enum.TextXAlignment.Left
+subTitle.Parent = header
+
+local madeBy = Instance.new("TextLabel")
+madeBy.Name = "MadeBy"
+madeBy.BackgroundTransparency = 1
+madeBy.Position = UDim2.new(0, 65, 0, 42)
+madeBy.Size = UDim2.new(0, 160, 0, 14)
+madeBy.Font = Enum.Font.Gotham
+madeBy.Text = "made by メOyzx愛 and 🔥ZenzerVoid "
+madeBy.TextColor3 = Color3.fromRGB(75, 75, 75)
+madeBy.TextSize = 9
+madeBy.TextXAlignment = Enum.TextXAlignment.Left
+madeBy.Parent = header
+
+-- Close button
+local closeBtn = Instance.new("TextButton")
+closeBtn.Name = "CloseBtn"
+closeBtn.BackgroundColor3 = Color3.fromRGB(28, 28, 28)
+closeBtn.Position = UDim2.new(1, -30, 0, 8)
+closeBtn.Size = UDim2.new(0, 22, 0, 22)
+closeBtn.Font = UI_CONFIG.Font
+closeBtn.Text = "x"
+closeBtn.TextColor3 = Color3.fromRGB(180, 180, 180)
+closeBtn.TextSize = 14
+closeBtn.AutoButtonColor = false
+closeBtn.Parent = header
+
+local closeBtnCorner = Instance.new("UICorner")
+closeBtnCorner.CornerRadius = UDim.new(1, 0)
+closeBtnCorner.Parent = closeBtn
+
+local closeBtnStroke = Instance.new("UIStroke")
+closeBtnStroke.Color = Color3.fromRGB(60, 60, 60)
+closeBtnStroke.Thickness = 1
+closeBtnStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+closeBtnStroke.Parent = closeBtn
+
+closeBtn.MouseButton1Click:Connect(function()
+    screenGui:Destroy()
+end)
+
+-- Content Section
+local contentBg = Instance.new("Frame")
+contentBg.BackgroundColor3 = Color3.fromRGB(12, 12, 12)
+contentBg.Size = UDim2.new(1, -20, 0, 70)
+contentBg.Position = UDim2.new(0, 10, 0, 70)
+contentBg.BackgroundTransparency = 0
+contentBg.Parent = mainFrame
+
+local contentCorner = Instance.new("UICorner")
+contentCorner.CornerRadius = UDim.new(0, 8)
+contentCorner.Parent = contentBg
+
+local contentStroke = Instance.new("UIStroke")
+contentStroke.Color = Color3.fromRGB(45, 45, 45)
+contentStroke.Thickness = 1
+contentStroke.Parent = contentBg
+
+-- Keybind Button
+keybindButton = Instance.new("TextButton")
+keybindButton.Size = UDim2.new(0, 60, 0, 28)
+keybindButton.Position = UDim2.new(0, 10, 0, 8)
+keybindButton.BackgroundColor3 = Color3.fromRGB(22, 22, 22)
+keybindButton.Text = keybind.Name
+keybindButton.TextColor3 = Color3.fromRGB(220, 220, 220)
+keybindButton.Font = UI_CONFIG.Font
+keybindButton.TextSize = 11
+keybindButton.Parent = contentBg
+
+local keybindCorner = Instance.new("UICorner")
+keybindCorner.CornerRadius = UDim.new(0, 5)
+keybindCorner.Parent = keybindButton
+
+local keybindStroke = Instance.new("UIStroke")
+keybindStroke.Color = Color3.fromRGB(55, 55, 55)
+keybindStroke.Thickness = 1
+keybindStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+keybindStroke.Parent = keybindButton
+
+-- Status Label
+statusLabel = Instance.new("TextLabel")
+statusLabel.Size = UDim2.new(0, 120, 0, 28)
+statusLabel.Position = UDim2.new(0, 80, 0, 8)
+statusLabel.BackgroundTransparency = 1
+statusLabel.Text = "STATUS: INACTIVE"
+statusLabel.TextColor3 = UI_CONFIG.SubTextColor
+statusLabel.Font = UI_CONFIG.Font
+statusLabel.TextSize = 11
+statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+statusLabel.Parent = contentBg
+
+-- Toggle Switch track
+local mainSwitch = Instance.new("TextButton")
+mainSwitch.Size = UDim2.new(0, 40, 0, 22)
+mainSwitch.Position = UDim2.new(1, -48, 0, 11)
+mainSwitch.BackgroundColor3 = Color3.fromRGB(18, 18, 18)
+mainSwitch.Text = ""
+mainSwitch.Parent = contentBg
+
+local switchCorner = Instance.new("UICorner")
+switchCorner.CornerRadius = UDim.new(1, 0)
+switchCorner.Parent = mainSwitch
+
+local switchStroke = Instance.new("UIStroke")
+switchStroke.Color = Color3.fromRGB(55, 55, 55)
+switchStroke.Thickness = 1
+switchStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+switchStroke.Parent = mainSwitch
+
+switchBall = Instance.new("Frame")
+switchBall.Size = UDim2.new(0, 16, 0, 16)
+switchBall.Position = UDim2.new(0, 2, 0.5, -8)
+switchBall.BackgroundColor3 = UI_CONFIG.ToggleOff
+switchBall.Parent = mainSwitch
+
+local ballCorner = Instance.new("UICorner")
+ballCorner.CornerRadius = UDim.new(1, 0)
+ballCorner.Parent = switchBall
+
+-- Info Label
+local infoLabel = Instance.new("TextLabel")
+infoLabel.Size = UDim2.new(1, -20, 0, 16)
+infoLabel.Position = UDim2.new(0, 10, 0, 45)
+infoLabel.BackgroundTransparency = 1
+infoLabel.Text = "PRIME LAGGER V1"
+infoLabel.TextColor3 = Color3.fromRGB(70, 70, 70)
+infoLabel.Font = Enum.Font.GothamBold
+infoLabel.TextSize = 9
+infoLabel.TextXAlignment = Enum.TextXAlignment.Left
+infoLabel.Parent = contentBg
+
+-- Footer
+footer = Instance.new("TextLabel")
+footer.BackgroundTransparency = 1
+footer.Position = UDim2.new(0, 0, 1, -22)
+footer.Size = UDim2.new(1, 0, 0, 18)
+footer.Font = Enum.Font.GothamBold
+footer.Text = "CTRL = Toggle UI  |  " .. keybind.Name .. " = Activate"
+footer.TextColor3 = Color3.fromRGB(70, 70, 70)
+footer.TextSize = 8
+footer.Parent = mainFrame
+
+-- Switch click
+mainSwitch.MouseButton1Click:Connect(function()
+    toggleLagger()
+end)
+
+-- Keybind listening
+local listeningForKey = false
+
+keybindButton.MouseButton1Click:Connect(function()
+    listeningForKey = true
+    keybindButton.Text = "..."
+    keybindStroke.Color = Color3.fromRGB(180, 180, 180)
+end)
+
+--// DRAGGING
+local isDragging = false
+local dragStart = nil
+local startPosition = nil
+
+header.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        isDragging = true
+        dragStart = input.Position
+        startPosition = mainFrame.Position
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if isDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - dragStart
+        mainFrame.Position = UDim2.new(
+            startPosition.X.Scale,
+            startPosition.X.Offset + delta.X,
+            startPosition.Y.Scale,
+            startPosition.Y.Offset + delta.Y
+        )
+    end
+end)
+
+header.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        isDragging = false
+    end
+end)
+
+--// INPUT HANDLING
+UserInputService.InputBegan:Connect(function(input, processed)
+    if processed then return end
+    if listeningForKey then
+        if input.KeyCode and input.KeyCode ~= Enum.KeyCode.Unknown then
+            keybind = input.KeyCode
+            keybindButton.Text = input.KeyCode.Name
+            keybindStroke.Color = Color3.fromRGB(55, 55, 55)
+            footer.Text = "CTRL = Toggle UI  |  " .. keybind.Name .. " = Activate"
+            listeningForKey = false
+            SaveConfig()
+        end
+    elseif input.KeyCode == keybind then
+        toggleLagger()
+    elseif input.KeyCode == Enum.KeyCode.LeftControl then
+        mainFrame.Visible = not mainFrame.Visible
+    end
+end)
